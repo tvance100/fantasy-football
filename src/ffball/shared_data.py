@@ -110,6 +110,41 @@ def _load_weekly(season: int) -> pd.DataFrame:
     return df
 
 
+# nfl_data_py 0.3.2 reads schedules from http://www.habitatring.com/games.csv,
+# which started returning 404 in Nov 2026. The same file is maintained in the
+# nflverse/nfldata repo, so read it from there first and keep the library as a
+# backup.
+_SCHEDULE_URLS = (
+    "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv",
+    "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv",
+)
+
+
+def _fetch_schedule(season: int) -> pd.DataFrame:
+    errors: list[str] = []
+    for url in _SCHEDULE_URLS:
+        try:
+            df = pd.read_csv(url)
+            df = df[df["season"] == season]
+            if not df.empty:
+                return df.reset_index(drop=True)
+            errors.append(f"{url}: no rows for {season}")
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{url}: {e.__class__.__name__}: {e}")
+    try:
+        df = _import("import_schedules", [season])
+        if not df.empty:
+            return df.reset_index(drop=True)
+        errors.append(f"nfl_data_py: no rows for {season}")
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"nfl_data_py: {e.__class__.__name__}: {e}")
+    raise RuntimeError("NFL schedule unavailable from every source:\n  " + "\n  ".join(errors))
+
+
+def load_schedule(season: int) -> pd.DataFrame:
+    return _cached(f"sched_{season}", lambda: _fetch_schedule(season))
+
+
 @dataclass
 class SharedData:
     season: int
@@ -259,7 +294,7 @@ def _build_matchups_and_weather(season: int, week: int) -> tuple[dict, dict, lis
 
     notes: list[str] = []
     try:
-        sched = _cached(f"sched_{season}", lambda: _import("import_schedules", [season]))
+        sched = load_schedule(season)
     except Exception as e:  # noqa: BLE001
         return {}, {}, [f"schedule unavailable ({e.__class__.__name__})"]
 
