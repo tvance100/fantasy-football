@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from .shared_data import _cached, _import, espn_team
+from .shared_data import espn_team, load_schedule
 
 ET = ZoneInfo("America/New_York")
 
@@ -61,7 +61,7 @@ class SendWindow:
 
 
 def _load_schedule(season: int) -> pd.DataFrame:
-    return _cached(f"sched_{season}", lambda: _import("import_schedules", [season]))
+    return load_schedule(season)
 
 
 def _games_for_week(season: int, week: int) -> list[Game]:
