@@ -182,6 +182,12 @@ def project_player(rp, cfg: LeagueConfig, sd: SharedData) -> PlayerProjection:
     if rp.espn_proj_points > 0 and our_points > rp.espn_proj_points:
         our_points = round(rp.espn_proj_points, 2)
 
+    # Betting lines: logged for later grading, NOT applied (no history to test on).
+    line = sd.odds.get(rp.pro_team)
+    if line:
+        factors["info_team_total"] = line["implied_total"]
+        factors["info_spread"] = line["spread"]
+
     # v3 (2026-12-15): start from the ESPN+Sleeper average for QB/RB/WR, then
     # apply the same downgrades (injury, snap share, weather) as a ratio.
     if pos in BLEND_POSITIONS and rp.espn_proj_points > 0:

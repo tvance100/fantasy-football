@@ -35,6 +35,7 @@ jobs:
     env:
       FIRE_LEAD_MINUTES: "120"
       TZ: America/New_York
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 

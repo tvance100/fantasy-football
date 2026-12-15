@@ -159,6 +159,7 @@ class SharedData:
     espn_id_to_name: dict = field(default_factory=dict)  # int espn_id -> norm_name
     games: list = field(default_factory=list)        # slate.Game for the target week
     sleeper: dict = field(default_factory=dict)      # norm_name -> Sleeper projected stat line
+    odds: dict = field(default_factory=dict)         # team -> {"implied_total","spread","game_total"}
     notes: list = field(default_factory=list)
 
     def player_weather(self, pro_team: str) -> dict | None:
@@ -429,6 +430,13 @@ def load_shared_data(season: int, week: int, stats_season: int | None = None) ->
         sd.notes.append(f"Sleeper projections: {len(sd.sleeper)} players")
     except Exception as e:  # noqa: BLE001 -- fall back to ESPN-only
         sd.notes.append(f"Sleeper projections unavailable ({e.__class__.__name__}); using ESPN only")
+    try:
+        from . import odds
+
+        sd.odds, note = odds.fetch()
+        sd.notes.append(note)
+    except Exception as e:  # noqa: BLE001 -- information only; never block
+        sd.notes.append(f"Betting lines unavailable ({e.__class__.__name__})")
     try:
         from . import slate
 
