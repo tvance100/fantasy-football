@@ -428,7 +428,7 @@ def model_version_section(rows: list[dict], lw_rows: list[dict] | None) -> list[
             me = sum(abs(r["espn"] - r["actual"]) for r in vr) / len(vr)
             L.append(f"  {label:<13} {v:<15} n={len(vr):<5} MAE ours {mo:5.2f} vs ESPN {me:5.2f}   ours closer {w}-{l}")
     if L:
-        L.insert(0, "BY MODEL VERSION (v2-no-raise from Week 11 Monday: never projects above ESPN)")
+        L.insert(0, "BY MODEL VERSION (v2-no-raise from Wk 11 Mon: never above ESPN; v3-no-matchup-form from Wk 15: also ignores matchup + recent form)")
         L.append("")
     return L
 

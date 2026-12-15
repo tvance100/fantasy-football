@@ -164,3 +164,17 @@ def test_v2_never_projects_above_espn_but_keeps_downgrades():
     hurt = projs["Hurt RB"]
     assert hurt.our_points < hurt.espn_points  # questionable downgrade kept
     assert all(p.our_points <= p.espn_points + 1e-9 for p in projs.values())
+
+
+def test_v3_matchup_and_form_logged_but_not_applied():
+    base_sd = SharedData(season=2025, stats_season=2024, week=10)
+    base_sd.matchups = {"MIN": {"opp": "DET", "home": True}}
+    base = {p.name: p for p in project_roster(_make_league(), base_sd)}["WR One"]
+
+    sd = SharedData(season=2025, stats_season=2024, week=10)
+    sd.matchups = {"MIN": {"opp": "DET", "home": True}}
+    sd.dvp = {("WR", "DET"): {"mult": 0.75, "rank": 32, "of": 32, "ppg_allowed": 20.0}}
+    sd.form = {"wr one": {"games": 4, "delta_pct": -0.5, "recent_ppg": 8, "season_ppg": 16}}
+    wr = {p.name: p for p in project_roster(_make_league(), sd)}["WR One"]
+    assert wr.factors["dvp"] == 0.75 and wr.factors["form"] < 1   # still logged
+    assert wr.our_points == base.our_points                       # but no effect

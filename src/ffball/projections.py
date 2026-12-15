@@ -2,8 +2,10 @@
 
 Pipeline per player:
   1. start from ESPN's projected stat line for the week (volume + TDs)
-  2. multiply by shared-data factors: recent form, defense-vs-position,
-     weather, snap-share trend
+  2. multiply by shared-data factors: weather and snap-share trend
+     (v3: recent form and defense-vs-position are still computed and logged,
+     but no longer applied -- 5 weeks of league-wide grading showed they did
+     not beat ESPN and caused most of the bad reorderings)
   3. apply an injury status factor
   4. score the adjusted stat line with THIS league's live scoring rules
 """
@@ -25,7 +27,7 @@ _TD_KEYS = {"passingTouchdowns", "rushingTouchdowns", "receivingTouchdowns"}
 
 # Bump when projection logic or its constants change, so logged predictions can
 # be compared across model versions (see tracking.py / evaluate.py).
-MODEL_VERSION = "v2-no-raise"
+MODEL_VERSION = "v3-no-matchup-form"
 
 _OUT_STATUSES = {"OUT", "IR", "INJURY_RESERVE", "SUSPENSION", "SUSPENDED", "PUP", "NFI", "DOUBTFUL"}
 _Q_STATUSES = {"QUESTIONABLE", "GTD", "DAY_TO_DAY"}
@@ -137,8 +139,13 @@ def project_player(rp, cfg: LeagueConfig, sd: SharedData) -> PlayerProjection:
         flags.append(f"{inj_label}{detail}")
 
     # ---- combine ----
-    vol_mult = _prod(factors.get("form", 1), factors.get("dvp", 1), wx_vol, factors.get("snaps", 1))
-    td_mult = _prod(factors.get("form", 1), factors.get("dvp", 1), wx_td)
+    # v3 (2026-12-15): "form" and "dvp" are logged for analysis but NOT applied.
+    # League-wide Weeks 11-14 (1,199 graded): their cuts had no effect on accuracy
+    # vs ESPN, and the tool's reorderings vs ESPN lost 729-511. Without them the
+    # simulated miss fell to 4.48 (ESPN 4.55) and reorderings went ~even (425-445).
+    # Weather, snap-share and injury cuts did help, so they stay.
+    vol_mult = _prod(wx_vol, factors.get("snaps", 1))
+    td_mult = _prod(wx_td)
     for k in list(breakdown):
         if k in _VOLUME_KEYS:
             breakdown[k] = float(breakdown[k]) * vol_mult
@@ -150,11 +157,9 @@ def project_player(rp, cfg: LeagueConfig, sd: SharedData) -> PlayerProjection:
 
     # D/ST and K stat lines don't project cleanly from ESPN's breakdown
     # (defensive buckets, FG distance splits) -- trust ESPN's number, nudged
-    # only by weather (wind kills kickers) and matchup.
+    # only by weather (wind kills kickers) and injury.
     if pos in ("D/ST", "K"):
-        our_points = round(
-            rp.espn_proj_points * _prod(wx_vol, factors.get("dvp", 1), inj_factor), 2
-        )
+        our_points = round(rp.espn_proj_points * _prod(wx_vol, inj_factor), 2)
         per_item = {}
     # If ESPN gave no stat breakdown (common in the preseason), fall back to
     # scaling ESPN's own point projection by the same factors.
