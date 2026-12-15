@@ -42,7 +42,8 @@ TEAM_CODES = {
 def parse(events: list) -> dict[str, dict]:
     """{team_code: {"implied_total", "spread", "game_total"}} from Odds API events."""
     out: dict[str, dict] = {}
-    for ev in events or []:
+    # The API lists every upcoming game; keep each team's NEXT game only.
+    for ev in sorted(events or [], key=lambda e: e.get("commence_time") or ""):
         home, away = ev.get("home_team"), ev.get("away_team")
         totals, spreads = [], {home: [], away: []}
         for bk in ev.get("bookmakers") or []:
@@ -59,7 +60,7 @@ def parse(events: list) -> dict[str, dict]:
         total = statistics.median(totals)
         for team in (home, away):
             code = TEAM_CODES.get(team)
-            if not code or not spreads[team]:
+            if not code or not spreads[team] or code in out:
                 continue
             spread = statistics.median(spreads[team])
             out[code] = {"implied_total": round((total - spread) / 2, 2),

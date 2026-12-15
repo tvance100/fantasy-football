@@ -27,3 +27,14 @@ def test_implied_team_totals_from_median_lines():
 def test_no_key_does_nothing(monkeypatch):
     monkeypatch.delenv("ODDS_API_KEY", raising=False)
     assert odds.fetch()[0] == {}
+
+
+def test_keeps_each_teams_next_game_only():
+    later = {**EVENTS[0], "commence_time": "2026-12-27T18:00:00Z",
+             "bookmakers": [{"markets": [
+                 {"key": "spreads", "outcomes": [{"name": "Kansas City Chiefs", "point": -1.0},
+                                                 {"name": "Denver Broncos", "point": 1.0}]},
+                 {"key": "totals", "outcomes": [{"name": "Over", "point": 50.0}]}]}]}
+    sooner = {**EVENTS[0], "commence_time": "2026-12-20T18:00:00Z"}
+    lines = odds.parse([later, sooner])
+    assert lines["KC"]["spread"] == -6.5
