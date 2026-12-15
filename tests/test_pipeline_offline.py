@@ -178,3 +178,27 @@ def test_v3_matchup_and_form_logged_but_not_applied():
     wr = {p.name: p for p in project_roster(_make_league(), sd)}["WR One"]
     assert wr.factors["dvp"] == 0.75 and wr.factors["form"] < 1   # still logged
     assert wr.our_points == base.our_points                       # but no effect
+
+
+def test_v3_blends_sleeper_for_qb_rb_wr_and_keeps_injury_cut():
+    sd = SharedData(season=2025, stats_season=2024, week=10)
+    sd.sleeper = {
+        "wr one": {"pos": "WR", "team": "MIN", "stats": {"receivingReceptions": 9, "receivingYards": 120, "receivingTouchdowns": 1}},
+        "te one": {"pos": "TE", "team": "KC", "stats": {"receivingReceptions": 9, "receivingYards": 120, "receivingTouchdowns": 1}},
+        "hurt rb": {"pos": "RB", "team": "TEN", "stats": {"rushingYards": 45}},
+    }
+    projs = {p.name: p for p in project_roster(_make_league(), sd)}
+    wr = projs["WR One"]
+    sp = wr.factors["sleeper_pts"]                      # 9 + 12 + 6 = 27 under PPR
+    assert sp == 27.0
+    assert abs(wr.our_points - (wr.espn_points + sp) / 2) < 0.6   # averaged (can exceed ESPN)
+    assert projs["TE One"].our_points <= projs["TE One"].espn_points  # TE stays ESPN-based
+    hurt = projs["Hurt RB"]
+    assert hurt.our_points < (hurt.espn_points + hurt.factors["sleeper_pts"]) / 2  # Q cut kept
+
+
+def test_v3_without_sleeper_data_falls_back_to_espn_path():
+    sd = SharedData(season=2025, stats_season=2024, week=10)
+    for p in project_roster(_make_league(), sd):
+        assert "sleeper_pts" not in p.factors
+        assert p.our_points <= p.espn_points + 1e-9

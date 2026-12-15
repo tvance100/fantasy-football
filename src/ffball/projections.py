@@ -17,6 +17,13 @@ from dataclasses import dataclass, field
 from .config import LeagueConfig
 from .scoring import score_stat_line
 from .shared_data import SharedData, norm_name
+from . import sleeper as sleeper_src
+
+# Positions where the starting number is the average of ESPN and Sleeper.
+# Backtest, league-wide Weeks 10-14 (1,181 players): the average beat ESPN
+# (MAE 4.74 vs 4.81; where it ordered players differently from ESPN it was
+# right 734-502). Sleeper was worse than ESPN at TE; K and D/ST don't map.
+BLEND_POSITIONS = {"QB", "RB", "WR"}
 
 _VOLUME_KEYS = {
     "passingYards", "passingAttempts", "passingCompletions",
@@ -27,7 +34,7 @@ _TD_KEYS = {"passingTouchdowns", "rushingTouchdowns", "receivingTouchdowns"}
 
 # Bump when projection logic or its constants change, so logged predictions can
 # be compared across model versions (see tracking.py / evaluate.py).
-MODEL_VERSION = "v3-no-matchup-form"
+MODEL_VERSION = "v3-blend"
 
 _OUT_STATUSES = {"OUT", "IR", "INJURY_RESERVE", "SUSPENSION", "SUSPENDED", "PUP", "NFI", "DOUBTFUL"}
 _Q_STATUSES = {"QUESTIONABLE", "GTD", "DAY_TO_DAY"}
@@ -174,6 +181,15 @@ def project_player(rp, cfg: LeagueConfig, sd: SharedData) -> PlayerProjection:
     # matchup, cold form, weather) are kept.
     if rp.espn_proj_points > 0 and our_points > rp.espn_proj_points:
         our_points = round(rp.espn_proj_points, 2)
+
+    # v3 (2026-12-15): start from the ESPN+Sleeper average for QB/RB/WR, then
+    # apply the same downgrades (injury, snap share, weather) as a ratio.
+    if pos in BLEND_POSITIONS and rp.espn_proj_points > 0:
+        sp = sleeper_src.points(sd.sleeper.get(name_key), cfg.scoring_format)
+        if sp is not None:
+            factors["sleeper_pts"] = sp
+            ratio = our_points / rp.espn_proj_points
+            our_points = round((rp.espn_proj_points + sp) / 2 * ratio, 2)
 
     return PlayerProjection(
         name=rp.name,
