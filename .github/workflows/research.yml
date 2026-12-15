@@ -1,0 +1,54 @@
+name: Research job (manual)
+
+# Runs one analysis script from ops/ (named on the "script:" line of
+# ops/research-request.txt) with the league settings, then commits its output
+# files (ops/*.csv, ops/*-result.txt). Sends no email, changes no send state.
+on:
+  push:
+    branches: [main]
+    paths: [ops/research-request.txt]
+  workflow_dispatch:
+
+concurrency:
+  group: startsit
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Write .env from secret
+        env:
+          DOTENV: ${{ secrets.DOTENV }}
+        run: printf '%s\n' "$DOTENV" > .env
+      - name: Install
+        run: uv sync --frozen
+      - name: Run
+        run: |
+          SCRIPT=$(sed -n 's/^script:[[:space:]]*//p' ops/research-request.txt | head -1)
+          if ! printf '%s\n' "$SCRIPT" | grep -Eq '^[a-z0-9_]+$' || [ ! -f "ops/$SCRIPT.py" ]; then
+            echo "::error::unknown script: $SCRIPT"; exit 1
+          fi
+          set -o pipefail
+          uv run python "ops/$SCRIPT.py" 2>&1 | tee "ops/$SCRIPT-result.txt"
+      - name: Save output
+        if: always()
+        run: |
+          rm -f .env
+          git config user.name "startsit-bot"
+          git config user.email "startsit-bot@users.noreply.github.com"
+          git add ops/*.csv ops/*-result.txt 2>/dev/null || true
+          git commit -m "Research output [skip ci]" || exit 0
+          git pull --rebase
+          git push
